@@ -21,5 +21,5 @@ func newMySQL(cfg DBConfig) DB {
 	if err := db.Ping(); err != nil {
 		panic(err)
 	}
-	return db
+	return &connection{db: db}
 }

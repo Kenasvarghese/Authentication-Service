@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"sync"
 	"time"
@@ -20,9 +21,13 @@ type DBConfig struct {
 var db DB
 var loadDBOnce sync.Once
 
+type connection struct {
+	db *sql.DB
+}
+
 type DB interface {
-	Query(query string, args ...any) (*sql.Rows, error)
-	QueryRow(query string, args ...any) *sql.Row
+	Query(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRow(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // LoadDB loads the database connection.
@@ -31,4 +36,14 @@ func LoadDB(cfg DBConfig) DB {
 		db = newMySQL(cfg)
 	})
 	return db
+}
+
+// Query executes a query that returns rows.
+func (c *connection) Query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return c.db.QueryContext(ctx, query, args...)
+}
+
+// QueryRow executes a query that returns a single row.
+func (c *connection) QueryRow(ctx context.Context, query string, args ...any) *sql.Row {
+	return c.db.QueryRowContext(ctx, query, args...)
 }
