@@ -6,14 +6,14 @@ import (
 )
 
 type User struct {
-	ID           int64
+	ID           uint64
 	Email        string
 	PasswordHash string
 	FullName     string
 	Phone        string
 	GoogleID     string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	CreatedAt    *time.Time
+	UpdatedAt    *time.Time
 }
 
 var ErrUserNotFound = errors.New("user not found")

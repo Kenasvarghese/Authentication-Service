@@ -5,14 +5,16 @@ import (
 
 	"bitbucket.org/kenasvarghese/ke_va/internal/db"
 	"bitbucket.org/kenasvarghese/ke_va/internal/logger"
+	"bitbucket.org/kenasvarghese/ke_va/internal/security"
 	"bitbucket.org/kenasvarghese/ke_va/internal/server"
 	"github.com/kelseyhightower/envconfig"
 )
 
 type Config struct {
-	DB     db.DBConfig
-	Server server.ServerConfig
-	Logger logger.LogConfig
+	DB       db.DBConfig
+	Server   server.ServerConfig
+	Logger   logger.LogConfig
+	Security security.SecurityConfig
 }
 
 // loadConfigOnce is a function that loads the configuration once and returns it.

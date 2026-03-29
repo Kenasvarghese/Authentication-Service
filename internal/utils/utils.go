@@ -1,8 +1,13 @@
 package utils
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+
+	"bitbucket.org/kenasvarghese/ke_va/internal/constants"
+	"bitbucket.org/kenasvarghese/ke_va/internal/domain"
+	"bitbucket.org/kenasvarghese/ke_va/internal/logger"
 )
 
 // ApiSuccess writes a JSON response with the given data and status code.
@@ -22,4 +27,14 @@ func ApiError(w http.ResponseWriter, status int, message string) {
 // DecodeJSON decodes the JSON from the request body into the given data.
 func DecodeJSON(r *http.Request, data any) error {
 	return json.NewDecoder(r.Body).Decode(data)
+}
+
+// GetLogger returns the logger from the context.
+func GetLogger(ctx context.Context) logger.Logger {
+	return ctx.Value(constants.LoggerContextKey).(logger.Logger)
+}
+
+// GetUser returns the user from the context.
+func GetUser(ctx context.Context) *domain.AuthClaims {
+	return ctx.Value(constants.UserContextKey).(*domain.AuthClaims)
 }

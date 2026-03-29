@@ -24,7 +24,7 @@ create-migration:
 ifndef NAME
 	$(error NAME is required. Usage: make create-migration NAME=your_migration_name)
 endif
-	migrate create -ext sql -dir $(MIGRATIONS_DIR) -seq $(NAME)
+	migrate create -ext sql -dir $(MIGRATIONS_DIR) $(NAME)
 
 # Apply migrations (up)
 .PHONY: migrate-up
