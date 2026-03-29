@@ -2,57 +2,166 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"time"
 
+	authRepo "bitbucket.org/kenasvarghese/ke_va/internal/auth/repo"
 	"bitbucket.org/kenasvarghese/ke_va/internal/domain"
 	"bitbucket.org/kenasvarghese/ke_va/internal/security"
 	userRepo "bitbucket.org/kenasvarghese/ke_va/internal/user/repo"
+	"bitbucket.org/kenasvarghese/ke_va/internal/utils"
+	"github.com/google/uuid"
 )
 
 type Service interface {
-	Login(ctx context.Context, email, password string) (string, error)
+	Login(ctx context.Context, email, password string) (string, []byte, error)
 	Register(ctx context.Context, email, password string) error
+	ValidateRefreshToken(ctx context.Context, refreshToken []byte) error
+	Refresh(ctx context.Context, oldRefreshToken []byte) (string, []byte, error)
+	Logout(ctx context.Context, authClaims domain.AuthClaims, refreshToken []byte) error
 }
 
 type service struct {
-	userRepo userRepo.Repo
+	securityProvider security.Provider
+	userRepo         userRepo.Repo
+	authRepo         authRepo.Repo
 }
 
-// NewAuthService creates a new authentication service.
-func NewAuthService(userRepo userRepo.Repo) Service {
-	return &service{userRepo: userRepo}
+// NewService creates a new authentication service.
+func NewService(userRepo userRepo.Repo, securityProvider security.Provider, authRepo authRepo.Repo) Service {
+	return &service{userRepo: userRepo, securityProvider: securityProvider, authRepo: authRepo}
 }
 
 // Login authenticates a user with the given email and password.
-func (s *service) Login(ctx context.Context, email, password string) (string, error) {
+func (s *service) Login(ctx context.Context, email, password string) (string, []byte, error) {
+	logger := utils.GetLogger(ctx)
 	user, err := s.userRepo.GetUserByEmail(ctx, email)
 	if err != nil {
-		return "", err
+		logger.Error("auth_service:Login:Failed to get user by email", "error", err)
+		return "", nil, fmt.Errorf("failed to get user by email: %w", err)
 	}
 	if user == nil {
-		return "", domain.ErrUserNotFound
+		logger.Error("auth_service:Login:User not found", "error", "User not found")
+		return "", nil, domain.ErrUserNotFound
 	}
-	if !security.VerifyPassword(password, user.PasswordHash) {
-		return "", domain.ErrInvalidCredentials
+	if !s.securityProvider.VerifyPassword(password, user.PasswordHash) {
+		logger.Error("auth_service:Login:Invalid credentials", "error", "Invalid credentials")
+		return "", nil, domain.ErrInvalidCredentials
 	}
-	return "", nil
+	token, err := s.securityProvider.GenerateJWT(*user)
+	if err != nil {
+		logger.Error("auth_service:Login:Failed to generate JWT", "error", err)
+		return "", nil, fmt.Errorf("failed to generate JWT: %w", err)
+	}
+	refreshToken, expiry, err := s.securityProvider.GenerateRefreshToken()
+	if err != nil {
+		logger.Error("auth_service:Login:Failed to generate refresh token", "error", err)
+		return "", nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
+	id, err := uuid.NewV7()
+	idBytes, err := id.MarshalBinary()
+	if err != nil {
+		logger.Error("auth_service:Login:Failed to generate session ID", "error", err)
+		return "", nil, fmt.Errorf("failed to generate session ID: %w", err)
+	}
+	session := domain.Session{
+		ID:               idBytes,
+		UserID:           user.ID,
+		RefreshTokenHash: hashRefreshToken,
+		ExpiresAt:        expiry,
+	}
+	err = s.authRepo.CreateSession(ctx, session)
+	if err != nil {
+		logger.Error("auth_service:Login:Failed to create session", "error", err)
+		return "", nil, fmt.Errorf("failed to create session: %w", err)
+	}
+	return token, hashRefreshToken, nil
 }
 
 // Register creates a new user with the given email and password.
 func (s *service) Register(ctx context.Context, email, password string) error {
+	logger := utils.GetLogger(ctx)
 	user, err := s.userRepo.GetUserByEmail(ctx, email)
 	if err != nil {
-		return err
+		logger.Error("auth_service:Register:Failed to get user by email", "error", err)
+		return fmt.Errorf("failed to get user by email: %w", err)
 	}
 	if user != nil {
+		logger.Error("auth_service:Register:User already exists", "error", "User already exists")
 		return domain.ErrUserAlreadyExists
 	}
-	passwordHash, err := security.HashPassword(password)
+	passwordHash, err := s.securityProvider.HashPassword(password)
 	if err != nil {
-		return err
+		logger.Error("auth_service:Register:Failed to hash password", "error", err)
+		return fmt.Errorf("failed to hash password: %w", err)
 	}
-	_, err = s.userRepo.CreateUserWithPassword(ctx, email, passwordHash)
+	if _, err = s.userRepo.CreateUserWithPassword(ctx, email, passwordHash); err != nil {
+		logger.Error("auth_service:Register:Failed to create user", "error", err)
+		return fmt.Errorf("failed to create user: %w", err)
+	}
+	return nil
+}
+
+// Refresh generates a new refresh token for the given old refresh token.
+func (s *service) Refresh(ctx context.Context, oldRefreshToken []byte) (string, []byte, error) {
+	logger := utils.GetLogger(ctx)
+	user, err := s.userRepo.GetUserByToken(ctx, oldRefreshToken)
 	if err != nil {
-		return err
+		logger.Error("auth_service:Refresh:Failed to get user by token", "error", err)
+		return "", nil, fmt.Errorf("failed to get user by token: %w", err)
+	}
+	if user == nil {
+		logger.Error("auth_service:Refresh:User not found", "error", "User not found")
+		return "", nil, domain.ErrUserNotFound
+	}
+	newRefreshToken, expiry, err := s.securityProvider.GenerateRefreshToken()
+	if err != nil {
+		logger.Error("auth_service:Refresh:Failed to generate refresh token", "error", err)
+		return "", nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+	hashRefreshToken := s.securityProvider.HashRefreshToken(newRefreshToken)
+	if err = s.authRepo.UpdateRefreshToken(ctx, oldRefreshToken, hashRefreshToken, *expiry); err != nil {
+		logger.Error("auth_service:Refresh:Failed to update refresh token", "error", err)
+		return "", nil, fmt.Errorf("failed to update refresh token: %w", err)
+	}
+	token, err := s.securityProvider.GenerateJWT(*user)
+	if err != nil {
+		logger.Error("auth_service:Refresh:Failed to generate JWT", "error", err)
+		return "", nil, fmt.Errorf("failed to generate JWT: %w", err)
+	}
+	return token, hashRefreshToken, nil
+}
+
+// ValidateRefreshToken validates the refresh token.
+func (s *service) ValidateRefreshToken(ctx context.Context, refreshToken []byte) error {
+	logger := utils.GetLogger(ctx)
+	session, err := s.authRepo.GetSession(ctx, refreshToken)
+	if err != nil {
+		logger.Error("auth_service:ValidateRefreshToken:Failed to get session", "error", err)
+		return fmt.Errorf("failed to get session: %w", err)
+	}
+	if session == nil {
+		logger.Error("auth_service:ValidateRefreshToken:Session not found", "error", "Session not found")
+		return domain.ErrSessionNotFound
+	}
+	if session.IsRevoked {
+		logger.Error("auth_service:ValidateRefreshToken:Session revoked", "error", "Session revoked")
+		return domain.ErrSessionRevoked
+	}
+	if session.ExpiresAt.Before(time.Now()) {
+		logger.Error("auth_service:ValidateRefreshToken:Session expired", "error", "Session expired")
+		return domain.ErrSessionExpired
+	}
+	return nil
+}
+
+// Logout revokes the given refresh token.
+func (s *service) Logout(ctx context.Context, authClaims domain.AuthClaims, refreshToken []byte) error {
+	logger := utils.GetLogger(ctx)
+	if err := s.authRepo.RevokeSession(ctx, authClaims.UserID, refreshToken); err != nil {
+		logger.Error("auth_service:Logout:Failed to revoke session", "error", err)
+		return fmt.Errorf("failed to revoke session: %w", err)
 	}
 	return nil
 }

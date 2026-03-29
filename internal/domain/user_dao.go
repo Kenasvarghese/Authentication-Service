@@ -16,12 +16,16 @@ type UserDAO struct {
 }
 
 func (dao *UserDAO) MapToDomain(domain *User) {
-	domain.ID = dao.ID.Int64
+	domain.ID = uint64(dao.ID.Int64)
 	domain.Email = dao.Email.String
 	domain.PasswordHash = dao.PasswordHash.String
 	domain.FullName = dao.FullName.String
 	domain.Phone = dao.Phone.String
 	domain.GoogleID = dao.GoogleID.String
-	domain.CreatedAt = dao.CreatedAt.Time
-	domain.UpdatedAt = dao.UpdatedAt.Time
+	if dao.CreatedAt.Valid {
+		domain.CreatedAt = &dao.CreatedAt.Time
+	}
+	if dao.UpdatedAt.Valid {
+		domain.UpdatedAt = &dao.UpdatedAt.Time
+	}
 }

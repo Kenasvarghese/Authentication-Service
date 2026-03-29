@@ -10,6 +10,8 @@ import (
 
 type Repo interface {
 	GetUserByEmail(ctx context.Context, email string) (*domain.User, error)
+	GetUserByID(ctx context.Context, id uint64) (*domain.User, error)
+	GetUserByToken(ctx context.Context, refreshTokenHash []byte) (*domain.User, error)
 	CreateUserWithPassword(ctx context.Context, email, passwordHash string) (int64, error)
 }
 
@@ -17,8 +19,8 @@ type repo struct {
 	db db.DB
 }
 
-// NewUserRepo creates a new user repository.
-func NewUserRepo(db db.DB) Repo {
+// NewRepo creates a new user repository.
+func NewRepo(db db.DB) Repo {
 	return &repo{db: db}
 }
 
@@ -26,7 +28,56 @@ func NewUserRepo(db db.DB) Repo {
 // returns nil if user is not found
 func (r *repo) GetUserByEmail(ctx context.Context, email string) (*domain.User, error) {
 	var user domain.UserDAO
-	err := r.db.QueryRow(ctx, getUserByEmail, email).Scan(
+	err := r.db.QueryRow(ctx, queryGetUserByEmail, email).Scan(
+		&user.ID,
+		&user.Email,
+		&user.PasswordHash,
+		&user.FullName,
+		&user.Phone,
+		&user.GoogleID,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var domainUser domain.User
+	user.MapToDomain(&domainUser)
+	return &domainUser, nil
+}
+
+// GetUserByID returns the user with the given ID.
+// returns nil if user is not found
+func (r *repo) GetUserByID(ctx context.Context, id uint64) (*domain.User, error) {
+	var user domain.UserDAO
+	err := r.db.QueryRow(ctx, queryGetUserByID, id).Scan(
+		&user.ID,
+		&user.Email,
+		&user.PasswordHash,
+		&user.FullName,
+		&user.Phone,
+		&user.GoogleID,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var domainUser domain.User
+	user.MapToDomain(&domainUser)
+	return &domainUser, nil
+}
+
+// GetUserByToken returns the user with the given token.
+func (r *repo) GetUserByToken(ctx context.Context, refreshTokenHash []byte) (*domain.User, error) {
+	var user domain.UserDAO
+	err := r.db.QueryRow(ctx, queryGetUserByToken, refreshTokenHash).Scan(
 		&user.ID,
 		&user.Email,
 		&user.PasswordHash,
@@ -49,7 +100,7 @@ func (r *repo) GetUserByEmail(ctx context.Context, email string) (*domain.User, 
 
 // CreateUserWithPassword creates a new user with the given email and password hash.
 func (r *repo) CreateUserWithPassword(ctx context.Context, email, passwordHash string) (int64, error) {
-	result, err := r.db.Exec(ctx, createUser, email, passwordHash)
+	result, err := r.db.Exec(ctx, queryCreateUser, email, passwordHash)
 	if err != nil {
 		return 0, err
 	}

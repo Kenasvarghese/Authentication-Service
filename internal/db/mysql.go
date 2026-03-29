@@ -14,7 +14,7 @@ func newMySQL(cfg DBConfig) DB {
 	if err != nil {
 		panic(err)
 	}
-	db.SetConnMaxIdleTime(cfg.ConnMaxLifetime)
+	db.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 	db.SetMaxIdleConns(cfg.MaxIdleConns)
 	db.SetMaxOpenConns(cfg.MaxOpenConns)
 
