@@ -1,1 +1,21 @@
 package domain
+
+import (
+	"errors"
+	"time"
+)
+
+type User struct {
+	ID           int64
+	Email        string
+	PasswordHash string
+	FullName     string
+	Phone        string
+	GoogleID     string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+var ErrUserNotFound = errors.New("user not found")
+var ErrInvalidCredentials = errors.New("invalid credentials")
+var ErrUserAlreadyExists = errors.New("user already exists")

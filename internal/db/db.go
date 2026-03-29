@@ -28,6 +28,7 @@ type connection struct {
 type DB interface {
 	Query(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRow(ctx context.Context, query string, args ...any) *sql.Row
+	Exec(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // LoadDB loads the database connection.
@@ -46,4 +47,9 @@ func (c *connection) Query(ctx context.Context, query string, args ...any) (*sql
 // QueryRow executes a query that returns a single row.
 func (c *connection) QueryRow(ctx context.Context, query string, args ...any) *sql.Row {
 	return c.db.QueryRowContext(ctx, query, args...)
+}
+
+// Exec executes a query that does not return rows.
+func (c *connection) Exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return c.db.ExecContext(ctx, query, args...)
 }
