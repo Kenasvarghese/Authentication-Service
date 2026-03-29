@@ -50,7 +50,8 @@ func RefreshTokenMiddleware(authService authService.Service) func(http.Handler) 
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
-			next.ServeHTTP(w, r)
+			ctx := context.WithValue(r.Context(), constants.RefreshTokenKey, token)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

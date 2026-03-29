@@ -121,16 +121,10 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 func (h *handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	logger := utils.GetLogger(ctx)
-	cookie, err := r.Cookie(constants.RefreshTokenCookieName)
-	if err != nil {
-		logger.Error("auth_handler:Refresh:Failed to get refresh token cookie", "error", err)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-	refreshToken, err := base64.RawURLEncoding.DecodeString(cookie.Value)
-	if err != nil {
-		logger.Error("auth_handler:Refresh:Failed to decode refresh token", "error", err)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	refreshToken := ctx.Value(constants.RefreshTokenKey).([]byte)
+	if refreshToken == nil {
+		logger.Error("auth_handler:Refresh:Failed to get refresh token from context", "error", "Refresh token not found")
+		utils.ApiError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
 	token, newRefreshToken, err := h.authService.Refresh(ctx, refreshToken)

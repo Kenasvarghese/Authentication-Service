@@ -60,6 +60,10 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 	}
 	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
 	id, err := uuid.NewV7()
+	if err != nil {
+		logger.Error("auth_service:Login:Failed to generate session ID", "error", err)
+		return "", nil, fmt.Errorf("failed to generate session ID: %w", err)
+	}
 	idBytes, err := id.MarshalBinary()
 	if err != nil {
 		logger.Error("auth_service:Login:Failed to generate session ID", "error", err)

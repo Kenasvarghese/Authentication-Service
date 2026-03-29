@@ -17,7 +17,11 @@ func (dao *SessionDAO) MapToDomain(domain *Session) {
 	domain.ID = []byte(dao.ID.String)
 	domain.UserID = uint64(dao.UserID.Int64)
 	domain.RefreshTokenHash = []byte(dao.RefreshTokenHash.String)
-	domain.CreatedAt = &dao.CreatedAt.Time
-	domain.ExpiresAt = &dao.ExpiresAt.Time
+	if dao.CreatedAt.Valid {
+		domain.CreatedAt = &dao.CreatedAt.Time
+	}
+	if dao.ExpiresAt.Valid {
+		domain.ExpiresAt = &dao.ExpiresAt.Time
+	}
 	domain.IsRevoked = dao.IsRevoked.Bool
 }
