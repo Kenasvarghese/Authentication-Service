@@ -9,7 +9,7 @@ import (
 
 // newMySQL creates a new MySQL database connection.
 func newMySQL(cfg DBConfig) DB {
-	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s", cfg.User, cfg.Password, cfg.Host, cfg.Port, cfg.Name)
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true", cfg.User, cfg.Password, cfg.Host, cfg.Port, cfg.Name)
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		panic(err)
