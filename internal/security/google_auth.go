@@ -41,7 +41,7 @@ func newGoogleAuthProvider(cfg GoogleAuthConfig) GoogleAuth {
 
 func (g *googleAuthProvider) GetAuthURL() (string, string) {
 	state := uuid.New().String()
-	return g.config.AuthCodeURL(state), state
+	return g.config.AuthCodeURL(state, oauth2.SetAuthURLParam("prompt", "select_account")), state
 }
 
 func (g *googleAuthProvider) GetUserInfo(code string) (*domain.GoogleUserInfo, error) {
@@ -56,7 +56,7 @@ func (g *googleAuthProvider) GetUserInfo(code string) (*domain.GoogleUserInfo, e
 	}
 	defer resp.Body.Close()
 
-	var userInfo map[string]interface{}
+	var userInfo map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&userInfo); err != nil {
 		return nil, err
 	}

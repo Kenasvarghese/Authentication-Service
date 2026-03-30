@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Edit Profile</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 400px;
+            margin: auto;
+        }
+
+        input {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+        }
+
+        button {
+            padding: 10px;
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .error {
+            color: red;
+            font-size: 12px;
+            display: none;
+        }
+
+        .input-error {
+            border: 1px solid red;
+        }
+
+        #toast {
+            display: none;
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: red;
+            color: white;
+            padding: 12px;
+            border-radius: 5px;
+        }
+
+        .hint {
+            font-size: 12px;
+            color: gray;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h2>Edit Profile</h2>
+
+        <form id="profileForm" novalidate>
+
+            <label>Full Name:</label>
+            <input type="text" id="full_name" name="full_name">
+            <small id="full_nameError" class="error"></small>
+
+            <label>Phone:</label>
+            <input type="text" id="phone" name="phone">
+            <small id="phoneError" class="error"></small>
+
+            <label>Email:</label>
+            <input type="email" id="email" name="email">
+            <small id="emailError" class="error"></small>
+
+            <div id="emailHint" class="hint" style="display:none;">
+                Email cannot be changed for Google accounts
+            </div>
+
+            <br><br>
+            <button type="submit">Save & Continue</button>
+        </form>
+
+        <br>
+
+        <button onclick="window.location.href='/profile'">Cancel</button>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        async function loadProfile() {
+            try {
+                const res = await fetch("{{.BasePath}}/profile");
+
+                if (!res.ok) {
+                    window.location.href = "/login";
+                    return;
+                }
+
+                const user = await res.json();
+
+                document.getElementById("full_name").value = user.full_name || "";
+                document.getElementById("phone").value = user.phone || "";
+                document.getElementById("email").value = user.email || "";
+
+                // Handle Google user
+                if (user.is_google_user) {
+                    const emailInput = document.getElementById("email");
+                    emailInput.disabled = true;
+
+                    document.getElementById("emailHint").style.display = "block";
+
+                    // Add hidden email field so it's sent
+                    const hidden = document.createElement("input");
+                    hidden.type = "hidden";
+                    hidden.name = "email";
+                    hidden.value = user.email;
+                    document.getElementById("profileForm").appendChild(hidden);
+                }
+
+            } catch (err) {
+                console.error(err);
+                window.location.href = "/login";
+            }
+        }
+
+        loadProfile();
+
+        document.getElementById("profileForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+            clearErrors();
+
+            const formData = new FormData(this);
+            const data = {};
+
+            for (const [key, value] of formData.entries()) {
+                data[key] = value.trim();
+            }
+
+            try {
+                const res = await fetch("{{.BasePath}}/profile", {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(data),
+                });
+
+                if (res.ok) {
+                    window.location.href = "/profile";
+                    return;
+                }
+
+                const err = await res.json();
+
+                if (err.errors) {
+                    for (const field in err.errors) {
+                        showFieldError(field, err.errors[field]);
+                    }
+                } else {
+                    showToast(err.message || "Update failed");
+                }
+
+            } catch (error) {
+                showToast("Network error");
+            }
+        });
+
+        function showFieldError(field, message) {
+            const input = document.getElementById(field);
+            const error = document.getElementById(field + "Error");
+
+            if (input) input.classList.add("input-error");
+
+            if (error) {
+                error.innerText = message;
+                error.style.display = "block";
+            }
+        }
+
+        function clearErrors() {
+            document.querySelectorAll(".error").forEach(e => {
+                e.style.display = "none";
+                e.innerText = "";
+            });
+
+            document.querySelectorAll("input").forEach(i => {
+                i.classList.remove("input-error");
+            });
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            toast.innerText = message;
+            toast.style.display = "block";
+
+            setTimeout(() => {
+                toast.style.display = "none";
+            }, 3000);
+        }
+    </script>
+
+</body>
+
+</html>

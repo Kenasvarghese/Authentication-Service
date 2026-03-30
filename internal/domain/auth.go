@@ -6,8 +6,9 @@ import (
 )
 
 type AuthClaims struct {
-	UserID uint64
-	Email  string
+	UserID       uint64
+	Email        string
+	IsGoogleUser bool
 }
 
 type GoogleUserInfo struct {
