@@ -26,6 +26,8 @@ func NewPublicHandler(r chi.Router, validate *validator.Validate, authService au
 	}
 	r.Post("/login", h.Login)
 	r.Post("/register", h.Register)
+	r.Get("/google/auth", h.GoogleAuth)
+	r.Get("/google/callback", h.GoogleCallback)
 }
 
 // NewPrivateHandler registers a new private auth handler.
@@ -118,19 +120,14 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 	utils.ApiSuccess(w, map[string]string{"message": "User registered successfully"})
 }
 
+// Refresh handles the refresh request.
 func (h *handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	logger := utils.GetLogger(ctx)
-	cookie, err := r.Cookie(constants.RefreshTokenCookieName)
-	if err != nil {
-		logger.Error("auth_handler:Refresh:Failed to get refresh token cookie", "error", err)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-	refreshToken, err := base64.RawURLEncoding.DecodeString(cookie.Value)
-	if err != nil {
-		logger.Error("auth_handler:Refresh:Failed to decode refresh token", "error", err)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+	refreshToken := ctx.Value(constants.RefreshTokenKey).([]byte)
+	if refreshToken == nil {
+		logger.Error("auth_handler:Refresh:Failed to get refresh token from context", "error", "Refresh token not found")
+		utils.ApiError(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
 	token, newRefreshToken, err := h.authService.Refresh(ctx, refreshToken)
@@ -201,4 +198,70 @@ func (h *handler) Logout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteStrictMode,
 	})
 	utils.ApiSuccess(w, map[string]string{"message": "User logged out successfully"})
+}
+
+// GoogleAuth handles the Google auth request.
+func (h *handler) GoogleAuth(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	authURL, state := h.authService.GoogleAuth(ctx)
+	http.SetCookie(w, &http.Cookie{
+		Name:     constants.GoogleOAuthStateCookieName,
+		Value:    state,
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+	http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
+}
+
+// GoogleCallback handles the Google callback request.
+func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	logger := utils.GetLogger(ctx)
+	state := r.URL.Query().Get(constants.GoogleAuthSateParam)
+	cookie, err := r.Cookie(constants.GoogleOAuthStateCookieName)
+	if err != nil {
+		logger.Error("auth_handler:GoogleCallback:Failed to get state cookie", "error", err)
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if state != cookie.Value {
+		logger.Error("auth_handler:GoogleCallback:State mismatch", "error", "State mismatch")
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	code := r.URL.Query().Get(constants.GoogleAuthCodeURLParam)
+	if code == "" {
+		logger.Error("auth_handler:GoogleCallback:Failed to get code", "error", "Code not found")
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	userInfo, err := h.authService.GoogleCallback(ctx, code)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	token, refreshToken, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
+	if err != nil {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     constants.AccessTokenCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     constants.RefreshTokenCookieName,
+		Value:    base64.RawURLEncoding.EncodeToString(refreshToken),
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+	utils.ApiSuccess(w, map[string]string{"message": "User logged in successfully"})
 }

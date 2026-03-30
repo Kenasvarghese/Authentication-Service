@@ -31,6 +31,12 @@ INSERT INTO users (
     password_hash
 ) VALUES (?, ?)`
 
+	queryCreateUserWithGoogle = `
+INSERT INTO users (
+    email,
+    google_id
+) VALUES (?, ?)`
+
 	queryGetUserByToken = `
 SELECT id,
     email,

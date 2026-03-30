@@ -10,6 +10,11 @@ type AuthClaims struct {
 	Email  string
 }
 
+type GoogleUserInfo struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+}
+
 type Session struct {
 	ID               []byte
 	UserID           uint64

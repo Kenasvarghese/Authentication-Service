@@ -10,10 +10,11 @@ import (
 
 type JWTConfig struct {
 	Secret string        `required:"true" split_words:"true"`
-	Expiry time.Duration `required:"true" split_words:"true"`
+	Expiry time.Duration `split_words:"true"`
 }
 type jwtProvider struct {
 	expiry time.Duration
+	issuer string
 	secret []byte
 }
 type claims struct {
@@ -35,7 +36,7 @@ func (p *jwtProvider) GenerateJWT(user domain.User) (string, error) {
 		UserID: user.ID,
 		Email:  user.Email,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "ke_va",
+			Issuer:    p.issuer,
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(p.expiry)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},

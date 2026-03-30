@@ -12,7 +12,8 @@ type Repo interface {
 	GetUserByEmail(ctx context.Context, email string) (*domain.User, error)
 	GetUserByID(ctx context.Context, id uint64) (*domain.User, error)
 	GetUserByToken(ctx context.Context, refreshTokenHash []byte) (*domain.User, error)
-	CreateUserWithPassword(ctx context.Context, email, passwordHash string) (int64, error)
+	CreateUserWithPassword(ctx context.Context, email, passwordHash string) (uint64, error)
+	CreateUserWithGoogle(ctx context.Context, email, googleID string) (uint64, error)
 }
 
 type repo struct {
@@ -99,10 +100,27 @@ func (r *repo) GetUserByToken(ctx context.Context, refreshTokenHash []byte) (*do
 }
 
 // CreateUserWithPassword creates a new user with the given email and password hash.
-func (r *repo) CreateUserWithPassword(ctx context.Context, email, passwordHash string) (int64, error) {
+func (r *repo) CreateUserWithPassword(ctx context.Context, email, passwordHash string) (uint64, error) {
 	result, err := r.db.Exec(ctx, queryCreateUser, email, passwordHash)
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	lastInsertID, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return uint64(lastInsertID), nil
+}
+
+// CreateUserWithGoogle creates a new user with the given email and google ID.
+func (r *repo) CreateUserWithGoogle(ctx context.Context, email, googleID string) (uint64, error) {
+	result, err := r.db.Exec(ctx, queryCreateUserWithGoogle, email, googleID)
+	if err != nil {
+		return 0, err
+	}
+	lastInsertID, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return uint64(lastInsertID), nil
 }

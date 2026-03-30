@@ -15,10 +15,13 @@ import (
 
 type Service interface {
 	Login(ctx context.Context, email, password string) (string, []byte, error)
+	LoginWithGoogle(ctx context.Context, email, googleID string) (string, []byte, error)
 	Register(ctx context.Context, email, password string) error
 	ValidateRefreshToken(ctx context.Context, refreshToken []byte) error
 	Refresh(ctx context.Context, oldRefreshToken []byte) (string, []byte, error)
 	Logout(ctx context.Context, authClaims domain.AuthClaims, refreshToken []byte) error
+	GoogleAuth(ctx context.Context) (string, string)
+	GoogleCallback(ctx context.Context, code string) (*domain.GoogleUserInfo, error)
 }
 
 type service struct {
@@ -35,6 +38,10 @@ func NewService(userRepo userRepo.Repo, securityProvider security.Provider, auth
 // Login authenticates a user with the given email and password.
 func (s *service) Login(ctx context.Context, email, password string) (string, []byte, error) {
 	logger := utils.GetLogger(ctx)
+	if email == "" || password == "" {
+		logger.Error("auth_service:Login:Email or password is empty", "error", "Email or password is empty")
+		return "", nil, domain.ErrInvalidCredentials
+	}
 	user, err := s.userRepo.GetUserByEmail(ctx, email)
 	if err != nil {
 		logger.Error("auth_service:Login:Failed to get user by email", "error", err)
@@ -48,25 +55,13 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 		logger.Error("auth_service:Login:Invalid credentials", "error", "Invalid credentials")
 		return "", nil, domain.ErrInvalidCredentials
 	}
-	token, err := s.securityProvider.GenerateJWT(*user)
+	token, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
 	if err != nil {
-		logger.Error("auth_service:Login:Failed to generate JWT", "error", err)
-		return "", nil, fmt.Errorf("failed to generate JWT: %w", err)
-	}
-	refreshToken, expiry, err := s.securityProvider.GenerateRefreshToken()
-	if err != nil {
-		logger.Error("auth_service:Login:Failed to generate refresh token", "error", err)
-		return "", nil, fmt.Errorf("failed to generate refresh token: %w", err)
-	}
-	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
-	id, err := uuid.NewV7()
-	idBytes, err := id.MarshalBinary()
-	if err != nil {
-		logger.Error("auth_service:Login:Failed to generate session ID", "error", err)
-		return "", nil, fmt.Errorf("failed to generate session ID: %w", err)
+		logger.Error("auth_service:Login:Failed to generate tokens", "error", err)
+		return "", nil, fmt.Errorf("failed to generate tokens: %w", err)
 	}
 	session := domain.Session{
-		ID:               idBytes,
+		ID:               sessionID,
 		UserID:           user.ID,
 		RefreshTokenHash: hashRefreshToken,
 		ExpiresAt:        expiry,
@@ -77,6 +72,76 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 		return "", nil, fmt.Errorf("failed to create session: %w", err)
 	}
 	return token, hashRefreshToken, nil
+}
+
+func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (string, []byte, error) {
+	logger := utils.GetLogger(ctx)
+	if email == "" || googleID == "" {
+		logger.Error("auth_service:LoginWithGoogle:Email or googleID is empty", "error", "Email or googleID is empty")
+		return "", nil, domain.ErrInvalidCredentials
+	}
+	user, err := s.userRepo.GetUserByEmail(ctx, email)
+	if err != nil {
+		logger.Error("auth_service:LoginWithGoogle:Failed to get user by email", "error", err)
+		return "", nil, fmt.Errorf("failed to get user by email: %w", err)
+	}
+	if user == nil {
+
+		logger.Info("auth_service:LoginWithGoogle:User not found, creating new user")
+		userID, err := s.userRepo.CreateUserWithGoogle(ctx, email, googleID)
+		if err != nil {
+			logger.Error("auth_service:LoginWithGoogle:Failed to create user", "error", err)
+			return "", nil, fmt.Errorf("failed to create user: %w", err)
+		}
+		user = &domain.User{
+			ID:       userID,
+			Email:    email,
+			GoogleID: googleID,
+		}
+	}
+	token, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
+	if err != nil {
+		logger.Error("auth_service:LoginWithGoogle:Failed to generate tokens", "error", err)
+		return "", nil, fmt.Errorf("failed to generate tokens: %w", err)
+	}
+	session := domain.Session{
+		ID:               sessionID,
+		UserID:           user.ID,
+		RefreshTokenHash: hashRefreshToken,
+		ExpiresAt:        expiry,
+	}
+	err = s.authRepo.CreateSession(ctx, session)
+	if err != nil {
+		logger.Error("auth_service:LoginWithGoogle:Failed to create session", "error", err)
+		return "", nil, fmt.Errorf("failed to create session: %w", err)
+	}
+	return token, hashRefreshToken, nil
+}
+
+func (s *service) generateTokens(ctx context.Context, user *domain.User) (string, []byte, []byte, *time.Time, error) {
+	logger := utils.GetLogger(ctx)
+	token, err := s.securityProvider.GenerateJWT(*user)
+	if err != nil {
+		logger.Error("auth_service:generateTokens:Failed to generate JWT", "error", err)
+		return "", nil, nil, nil, fmt.Errorf("failed to generate JWT: %w", err)
+	}
+	refreshToken, expiry, err := s.securityProvider.GenerateRefreshToken()
+	if err != nil {
+		logger.Error("auth_service:generateTokens:Failed to generate refresh token", "error", err)
+		return "", nil, nil, nil, fmt.Errorf("failed to generate refresh token: %w", err)
+	}
+	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
+	id, err := uuid.NewV7()
+	if err != nil {
+		logger.Error("auth_service:generateTokens:Failed to generate session ID", "error", err)
+		return "", nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
+	}
+	idBytes, err := id.MarshalBinary()
+	if err != nil {
+		logger.Error("auth_service:generateTokens:Failed to generate session ID", "error", err)
+		return "", nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
+	}
+	return token, hashRefreshToken, idBytes, expiry, nil
 }
 
 // Register creates a new user with the given email and password.
@@ -164,4 +229,18 @@ func (s *service) Logout(ctx context.Context, authClaims domain.AuthClaims, refr
 		return fmt.Errorf("failed to revoke session: %w", err)
 	}
 	return nil
+}
+
+func (s *service) GoogleAuth(ctx context.Context) (string, string) {
+	return s.securityProvider.GetAuthURL()
+}
+
+func (s *service) GoogleCallback(ctx context.Context, code string) (*domain.GoogleUserInfo, error) {
+	logger := utils.GetLogger(ctx)
+	userInfo, err := s.securityProvider.GetUserInfo(code)
+	if err != nil {
+		logger.Error("auth_service:GoogleCallback:Failed to get user info", "error", err)
+		return nil, fmt.Errorf("failed to get user info: %w", err)
+	}
+	return userInfo, nil
 }
