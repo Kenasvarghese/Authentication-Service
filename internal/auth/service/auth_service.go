@@ -51,6 +51,10 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 		logger.Error("auth_service:Login:User not found", "error", "User not found")
 		return "", nil, domain.ErrUserNotFound
 	}
+	if user.GoogleID != "" {
+		logger.Error("auth_service:Login:User is registered with Google", "error", "User is registered with Google")
+		return "", nil, domain.ErrUserIsGoogleUser
+	}
 	if !s.securityProvider.VerifyPassword(password, user.PasswordHash) {
 		logger.Error("auth_service:Login:Invalid credentials", "error", "Invalid credentials")
 		return "", nil, domain.ErrInvalidCredentials

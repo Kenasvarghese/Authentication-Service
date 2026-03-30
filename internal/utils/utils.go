@@ -36,5 +36,9 @@ func GetLogger(ctx context.Context) logger.Logger {
 
 // GetUser returns the user from the context.
 func GetUser(ctx context.Context) *domain.AuthClaims {
-	return ctx.Value(constants.UserContextKey).(*domain.AuthClaims)
+	claims, ok := ctx.Value(constants.UserContextKey).(*domain.AuthClaims)
+	if !ok {
+		return nil
+	}
+	return claims
 }

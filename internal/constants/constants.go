@@ -13,4 +13,5 @@ const (
 	GoogleOAuthStateCookieName = "google_oauth_state"
 	GoogleAuthCodeURLParam     = "code"
 	GoogleAuthSateParam        = "state"
+	GoogleAuthErrorParam       = "error"
 )

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"bitbucket.org/kenasvarghese/ke_va/internal/domain"
@@ -18,8 +19,10 @@ func NewUserHandler(r chi.Router, userService userService.Service) {
 	h := &userHandler{
 		userService: userService,
 	}
-	r.Get("/profile", h.GetProfile)
-	r.Patch("/profile", h.UpdateProfile)
+	r.Route("/profile", func(r chi.Router) {
+		r.Get("/", h.GetProfile)
+		r.Patch("/", h.UpdateProfile)
+	})
 }
 
 // GetProfile fetches the profile of the logged in user
@@ -64,8 +67,17 @@ func (h *userHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		utils.ApiError(w, http.StatusBadRequest, "Email cannot be changed for Google users")
 		return
 	}
-	err := h.userService.UpdateProfile(ctx, claims.UserID, req)
-	if err != nil {
+	if err := h.userService.UpdateProfile(ctx, claims.UserID, req); err != nil {
+		if errors.Is(err, domain.ErrUserCannotUpdateEmail) {
+			logger.Error("user_handler:UpdateProfile:Failed to update profile", "error", err)
+			utils.ApiError(w, http.StatusBadRequest, "Email cannot be changed for Google users")
+			return
+		}
+		if errors.Is(err, domain.ErrUserNotFound) {
+			logger.Error("user_handler:UpdateProfile:Failed to update profile", "error", err)
+			utils.ApiError(w, http.StatusNotFound, "User not found")
+			return
+		}
 		logger.Error("user_handler:UpdateProfile:Failed to update profile", "error", err)
 		utils.ApiError(w, http.StatusInternalServerError, "Internal Server Error")
 		return

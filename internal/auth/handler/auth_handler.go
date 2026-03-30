@@ -64,6 +64,10 @@ func (h *handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	token, refreshToken, err := h.authService.Login(ctx, req.Email, req.Password)
 	if err != nil {
+		if errors.Is(err, domain.ErrUserIsGoogleUser) {
+			utils.ApiError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if errors.Is(err, domain.ErrUserNotFound) {
 			utils.ApiError(w, http.StatusNotFound, err.Error())
 			return
@@ -79,16 +83,16 @@ func (h *handler) Login(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.AccessTokenCookieName,
 		Value:    token,
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     constants.RefreshTokenCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(refreshToken),
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	utils.ApiSuccess(w, map[string]string{"message": "User logged in successfully"})
@@ -122,16 +126,16 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.AccessTokenCookieName,
 		Value:    token,
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     constants.RefreshTokenCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(refreshToken),
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	utils.ApiSuccess(w, map[string]string{"message": "User registered successfully"})
@@ -156,16 +160,16 @@ func (h *handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.AccessTokenCookieName,
 		Value:    token,
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     constants.RefreshTokenCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(newRefreshToken),
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	utils.ApiSuccess(w, map[string]string{"message": "Token refreshed successfully"})
@@ -202,16 +206,16 @@ func (h *handler) Logout(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.AccessTokenCookieName,
 		Value:    "",
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     constants.RefreshTokenCookieName,
 		Value:    "",
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	utils.ApiSuccess(w, map[string]string{"message": "User logged out successfully"})
@@ -225,8 +229,8 @@ func (h *handler) GoogleAuth(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.GoogleOAuthStateCookieName,
 		Value:    state,
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
@@ -236,27 +240,33 @@ func (h *handler) GoogleAuth(w http.ResponseWriter, r *http.Request) {
 func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	logger := utils.GetLogger(ctx)
+	googleErr := r.URL.Query().Get(constants.GoogleAuthErrorParam)
+	if googleErr != "" {
+		logger.Error("auth_handler:GoogleCallback:Google error", "error", googleErr)
+		http.Redirect(w, r, "/login?error="+googleErr, http.StatusTemporaryRedirect)
+		return
+	}
 	state := r.URL.Query().Get(constants.GoogleAuthSateParam)
 	cookie, err := r.Cookie(constants.GoogleOAuthStateCookieName)
 	if err != nil {
 		logger.Error("auth_handler:GoogleCallback:Failed to get state cookie", "error", err)
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Redirect(w, r, "/login?error=Unauthorized", http.StatusTemporaryRedirect)
 		return
 	}
 	if state != cookie.Value {
 		logger.Error("auth_handler:GoogleCallback:State mismatch", "error", "State mismatch")
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Redirect(w, r, "/login?error=Unauthorized", http.StatusTemporaryRedirect)
 		return
 	}
 	code := r.URL.Query().Get(constants.GoogleAuthCodeURLParam)
 	if code == "" {
 		logger.Error("auth_handler:GoogleCallback:Failed to get code", "error", "Code not found")
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Redirect(w, r, "/login?error=Internal server error", http.StatusTemporaryRedirect)
 		return
 	}
 	userInfo, err := h.authService.GoogleCallback(ctx, code)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		http.Redirect(w, r, "/login?error=Internal server error", http.StatusTemporaryRedirect)
 		return
 	}
 	token, refreshToken, isNewUser, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
@@ -272,16 +282,16 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		Name:     constants.AccessTokenCookieName,
 		Value:    token,
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.SetCookie(w, &http.Cookie{
 		Name:     constants.RefreshTokenCookieName,
 		Value:    base64.RawURLEncoding.EncodeToString(refreshToken),
 		Path:     "/",
-		HttpOnly: false,
-		Secure:   false,
+		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 	if isNewUser {

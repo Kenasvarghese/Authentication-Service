@@ -18,6 +18,7 @@ func feRoutes(r chi.Router, basePath string) {
 	h := &feHandler{
 		basePath: basePath,
 	}
+	r.Get("/", h.ProfilePage)
 	r.Get("/login", h.LoginPage)
 	r.Get("/profile", h.ProfilePage)
 	r.Get("/profile/edit", h.ProfileEditPage)
