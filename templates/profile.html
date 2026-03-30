@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Profile</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+        }
+
+        .container {
+            max-width: 400px;
+            margin: auto;
+        }
+
+        input {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+        }
+
+        button {
+            padding: 10px;
+            width: 100%;
+            cursor: pointer;
+        }
+
+        #toast {
+            display: none;
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: red;
+            color: white;
+            padding: 12px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+
+
+<body>
+    <div class="container">
+        <h2>Profile</h2>
+
+        <p><strong>Name:</strong> <span id="name"></span></p>
+        <p><strong>Email:</strong> <span id="email"></span></p>
+        <p><strong>Phone:</strong> <span id="phone"></span></p>
+
+        <button onclick="window.location.href='/profile/edit'">Edit</button>
+        <br><br>
+        <form id="logoutForm">
+            <button type="submit">Logout</button>
+        </form>
+    </div>
+
+    <script>
+        async function loadProfile() {
+            const res = await fetch("{{.BasePath}}/profile");
+
+            if (!res.ok) {
+                window.location.href = "/login";
+                return;
+            }
+
+            const user = await res.json();
+
+            document.getElementById("name").innerText = user.full_name;
+            document.getElementById("email").innerText = user.email;
+            document.getElementById("phone").innerText = user.phone;
+        }
+
+        loadProfile();
+
+        // logout
+        document.getElementById("logoutForm").addEventListener("submit", async function (e) {
+            e.preventDefault();
+
+            await fetch("{{.BasePath}}/logout", {
+                method: "POST"
+            });
+
+            window.location.href = "/login";
+        });
+    </script>
+
+</body>
+
+</html>

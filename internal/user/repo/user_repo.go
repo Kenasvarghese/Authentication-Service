@@ -3,6 +3,8 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"strings"
 
 	"bitbucket.org/kenasvarghese/ke_va/internal/db"
 	"bitbucket.org/kenasvarghese/ke_va/internal/domain"
@@ -14,6 +16,7 @@ type Repo interface {
 	GetUserByToken(ctx context.Context, refreshTokenHash []byte) (*domain.User, error)
 	CreateUserWithPassword(ctx context.Context, email, passwordHash string) (uint64, error)
 	CreateUserWithGoogle(ctx context.Context, email, googleID string) (uint64, error)
+	UpdateProfile(ctx context.Context, userID uint64, req domain.UpdateProfileRequest) error
 }
 
 type repo struct {
@@ -123,4 +126,31 @@ func (r *repo) CreateUserWithGoogle(ctx context.Context, email, googleID string)
 		return 0, err
 	}
 	return uint64(lastInsertID), nil
+}
+
+// UpdateProfile updates the user profile.
+func (r *repo) UpdateProfile(ctx context.Context, userID uint64, req domain.UpdateProfileRequest) error {
+	var query string
+	var updateFields = make([]string, 0, 3)
+	var args []interface{}
+	query = queryUpdateProfile
+	if req.FullName != "" {
+		updateFields = append(updateFields, "full_name = ?")
+		args = append(args, req.FullName)
+	}
+	if req.Phone != "" {
+		updateFields = append(updateFields, "phone = ?")
+		args = append(args, req.Phone)
+	}
+	if req.Email != "" {
+		updateFields = append(updateFields, "email = ?")
+		args = append(args, req.Email)
+	}
+	query = fmt.Sprintf(queryUpdateProfile, strings.Join(updateFields, ","))
+	args = append(args, userID)
+	_, err := r.db.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	return nil
 }

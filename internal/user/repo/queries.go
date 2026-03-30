@@ -49,4 +49,9 @@ SELECT id,
 FROM users
 JOIN sessions ON users.id = sessions.user_id
 WHERE sessions.refresh_token_hash = ?`
+
+	queryUpdateProfile = `
+UPDATE users
+SET %s
+WHERE id = ?`
 )

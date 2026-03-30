@@ -124,8 +124,8 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 func (h *handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	logger := utils.GetLogger(ctx)
-	refreshToken := ctx.Value(constants.RefreshTokenKey).([]byte)
-	if refreshToken == nil {
+	refreshToken, ok := ctx.Value(constants.RefreshTokenKey).([]byte)
+	if !ok || refreshToken == nil {
 		logger.Error("auth_handler:Refresh:Failed to get refresh token from context", "error", "Refresh token not found")
 		utils.ApiError(w, http.StatusUnauthorized, "Unauthorized")
 		return
@@ -210,7 +210,7 @@ func (h *handler) GoogleAuth(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: false,
 		Secure:   false,
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, authURL, http.StatusTemporaryRedirect)
 }
@@ -234,17 +234,21 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get(constants.GoogleAuthCodeURLParam)
 	if code == "" {
 		logger.Error("auth_handler:GoogleCallback:Failed to get code", "error", "Code not found")
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 	userInfo, err := h.authService.GoogleCallback(ctx, code)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
 	token, refreshToken, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
 	if err != nil {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		if err == domain.ErrUserAlreadyExists {
+			http.Redirect(w, r, "/login?error=User already exists", http.StatusTemporaryRedirect)
+			return
+		}
+		http.Redirect(w, r, "/login?error=Internal server error", http.StatusTemporaryRedirect)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -263,5 +267,5 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		Secure:   false,
 		SameSite: http.SameSiteStrictMode,
 	})
-	utils.ApiSuccess(w, map[string]string{"message": "User logged in successfully"})
+	http.Redirect(w, r, "/profile", http.StatusTemporaryRedirect)
 }

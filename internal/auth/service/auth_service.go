@@ -55,7 +55,7 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 		logger.Error("auth_service:Login:Invalid credentials", "error", "Invalid credentials")
 		return "", nil, domain.ErrInvalidCredentials
 	}
-	token, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
+	token, refreshToken, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
 	if err != nil {
 		logger.Error("auth_service:Login:Failed to generate tokens", "error", err)
 		return "", nil, fmt.Errorf("failed to generate tokens: %w", err)
@@ -71,7 +71,7 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 		logger.Error("auth_service:Login:Failed to create session", "error", err)
 		return "", nil, fmt.Errorf("failed to create session: %w", err)
 	}
-	return token, hashRefreshToken, nil
+	return token, refreshToken, nil
 }
 
 func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (string, []byte, error) {
@@ -85,8 +85,11 @@ func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (
 		logger.Error("auth_service:LoginWithGoogle:Failed to get user by email", "error", err)
 		return "", nil, fmt.Errorf("failed to get user by email: %w", err)
 	}
+	if user != nil && user.PasswordHash != "" {
+		logger.Error("auth_service:LoginWithGoogle:User already exists", "error", "User already exists")
+		return "", nil, domain.ErrUserAlreadyExists
+	}
 	if user == nil {
-
 		logger.Info("auth_service:LoginWithGoogle:User not found, creating new user")
 		userID, err := s.userRepo.CreateUserWithGoogle(ctx, email, googleID)
 		if err != nil {
@@ -99,7 +102,7 @@ func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (
 			GoogleID: googleID,
 		}
 	}
-	token, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
+	token, refreshToken, hashRefreshToken, sessionID, expiry, err := s.generateTokens(ctx, user)
 	if err != nil {
 		logger.Error("auth_service:LoginWithGoogle:Failed to generate tokens", "error", err)
 		return "", nil, fmt.Errorf("failed to generate tokens: %w", err)
@@ -115,33 +118,33 @@ func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (
 		logger.Error("auth_service:LoginWithGoogle:Failed to create session", "error", err)
 		return "", nil, fmt.Errorf("failed to create session: %w", err)
 	}
-	return token, hashRefreshToken, nil
+	return token, refreshToken, nil
 }
 
-func (s *service) generateTokens(ctx context.Context, user *domain.User) (string, []byte, []byte, *time.Time, error) {
+func (s *service) generateTokens(ctx context.Context, user *domain.User) (string, []byte, []byte, []byte, *time.Time, error) {
 	logger := utils.GetLogger(ctx)
 	token, err := s.securityProvider.GenerateJWT(*user)
 	if err != nil {
 		logger.Error("auth_service:generateTokens:Failed to generate JWT", "error", err)
-		return "", nil, nil, nil, fmt.Errorf("failed to generate JWT: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("failed to generate JWT: %w", err)
 	}
 	refreshToken, expiry, err := s.securityProvider.GenerateRefreshToken()
 	if err != nil {
 		logger.Error("auth_service:generateTokens:Failed to generate refresh token", "error", err)
-		return "", nil, nil, nil, fmt.Errorf("failed to generate refresh token: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
 	id, err := uuid.NewV7()
 	if err != nil {
 		logger.Error("auth_service:generateTokens:Failed to generate session ID", "error", err)
-		return "", nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
 	}
 	idBytes, err := id.MarshalBinary()
 	if err != nil {
 		logger.Error("auth_service:generateTokens:Failed to generate session ID", "error", err)
-		return "", nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("failed to generate session ID: %w", err)
 	}
-	return token, hashRefreshToken, idBytes, expiry, nil
+	return token, refreshToken, hashRefreshToken, idBytes, expiry, nil
 }
 
 // Register creates a new user with the given email and password.
@@ -171,7 +174,8 @@ func (s *service) Register(ctx context.Context, email, password string) error {
 // Refresh generates a new refresh token for the given old refresh token.
 func (s *service) Refresh(ctx context.Context, oldRefreshToken []byte) (string, []byte, error) {
 	logger := utils.GetLogger(ctx)
-	user, err := s.userRepo.GetUserByToken(ctx, oldRefreshToken)
+	oldHashRefreshToken := s.securityProvider.HashRefreshToken(oldRefreshToken)
+	user, err := s.userRepo.GetUserByToken(ctx, oldHashRefreshToken)
 	if err != nil {
 		logger.Error("auth_service:Refresh:Failed to get user by token", "error", err)
 		return "", nil, fmt.Errorf("failed to get user by token: %w", err)
@@ -185,8 +189,8 @@ func (s *service) Refresh(ctx context.Context, oldRefreshToken []byte) (string, 
 		logger.Error("auth_service:Refresh:Failed to generate refresh token", "error", err)
 		return "", nil, fmt.Errorf("failed to generate refresh token: %w", err)
 	}
-	hashRefreshToken := s.securityProvider.HashRefreshToken(newRefreshToken)
-	if err = s.authRepo.UpdateRefreshToken(ctx, oldRefreshToken, hashRefreshToken, *expiry); err != nil {
+	newHashRefreshToken := s.securityProvider.HashRefreshToken(newRefreshToken)
+	if err = s.authRepo.UpdateRefreshToken(ctx, oldHashRefreshToken, newHashRefreshToken, *expiry); err != nil {
 		logger.Error("auth_service:Refresh:Failed to update refresh token", "error", err)
 		return "", nil, fmt.Errorf("failed to update refresh token: %w", err)
 	}
@@ -195,13 +199,14 @@ func (s *service) Refresh(ctx context.Context, oldRefreshToken []byte) (string, 
 		logger.Error("auth_service:Refresh:Failed to generate JWT", "error", err)
 		return "", nil, fmt.Errorf("failed to generate JWT: %w", err)
 	}
-	return token, hashRefreshToken, nil
+	return token, newRefreshToken, nil
 }
 
 // ValidateRefreshToken validates the refresh token.
 func (s *service) ValidateRefreshToken(ctx context.Context, refreshToken []byte) error {
 	logger := utils.GetLogger(ctx)
-	session, err := s.authRepo.GetSession(ctx, refreshToken)
+	hashRefreshToken := s.securityProvider.HashRefreshToken(refreshToken)
+	session, err := s.authRepo.GetSession(ctx, hashRefreshToken)
 	if err != nil {
 		logger.Error("auth_service:ValidateRefreshToken:Failed to get session", "error", err)
 		return fmt.Errorf("failed to get session: %w", err)
