@@ -16,6 +16,7 @@ type DBConfig struct {
 	MaxIdleConns    int           `default:"25" split_words:"true"`
 	MaxOpenConns    int           `default:"100" split_words:"true"`
 	ConnMaxLifetime time.Duration `default:"5m" split_words:"true"`
+	DSN             string        `split_words:"true"`
 }
 
 var db DB

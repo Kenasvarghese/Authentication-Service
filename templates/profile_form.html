@@ -89,9 +89,32 @@
     <div id="toast"></div>
 
     <script>
+        async function apiFetch(path, options = {}) {
+            options.credentials = "include"; // send cookies
+            options.headers = options.headers || {};
+            options.headers['Content-Type'] = 'application/json';
+
+            let res = await fetch(path, options);
+
+            if (res.status === 401) {
+                const refreshRes = await fetch("{{.BasePath}}/refresh", {
+                    method: "POST",
+                    credentials: "include"
+                });
+
+                if (!refreshRes.ok) {
+                    window.location.href = "/login";
+                    return;
+                }
+
+                res = await fetch(path, options);
+            }
+
+            return res;
+        }
         async function loadProfile() {
             try {
-                const res = await fetch("{{.BasePath}}/profile");
+                const res = await apiFetch("{{.BasePath}}/profile");
 
                 if (!res.ok) {
                     window.location.href = "/login";
@@ -111,7 +134,6 @@
 
                     document.getElementById("emailHint").style.display = "block";
 
-                    // Add hidden email field so it's sent
                     const hidden = document.createElement("input");
                     hidden.type = "hidden";
                     hidden.name = "email";

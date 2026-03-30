@@ -109,7 +109,8 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 		utils.ApiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := h.authService.Register(r.Context(), req.Email, req.Password); err != nil {
+	token, refreshToken, err := h.authService.Register(r.Context(), req.Email, req.Password)
+	if err != nil {
 		if errors.Is(err, domain.ErrUserAlreadyExists) {
 			utils.ApiError(w, http.StatusConflict, err.Error())
 			return
@@ -117,6 +118,22 @@ func (h *handler) Register(w http.ResponseWriter, r *http.Request) {
 		utils.ApiError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     constants.AccessTokenCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     constants.RefreshTokenCookieName,
+		Value:    base64.RawURLEncoding.EncodeToString(refreshToken),
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   false,
+		SameSite: http.SameSiteStrictMode,
+	})
 	utils.ApiSuccess(w, map[string]string{"message": "User registered successfully"})
 }
 
@@ -242,7 +259,7 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	token, refreshToken, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
+	token, refreshToken, is_new_user, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
 	if err != nil {
 		if err == domain.ErrUserAlreadyExists {
 			http.Redirect(w, r, "/login?error=User already exists", http.StatusTemporaryRedirect)
@@ -267,5 +284,9 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		Secure:   false,
 		SameSite: http.SameSiteStrictMode,
 	})
-	http.Redirect(w, r, "/profile", http.StatusTemporaryRedirect)
+	if is_new_user {
+		http.Redirect(w, r, "/profile/edit", http.StatusTemporaryRedirect)
+	} else {
+		http.Redirect(w, r, "/profile", http.StatusTemporaryRedirect)
+	}
 }
