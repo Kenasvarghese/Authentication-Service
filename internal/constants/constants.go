@@ -9,4 +9,8 @@ const (
 
 	AccessTokenCookieName  = "access_token"
 	RefreshTokenCookieName = "refresh_token"
+
+	GoogleOAuthStateCookieName = "google_oauth_state"
+	GoogleAuthCodeURLParam     = "code"
+	GoogleAuthSateParam        = "state"
 )
