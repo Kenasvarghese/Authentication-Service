@@ -8,7 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-var templates = template.Must(template.ParseGlob("../../templates/*.html"))
+var templates = template.Must(template.ParseGlob("./templates/*.html"))
 
 type feHandler struct {
 	basePath string

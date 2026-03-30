@@ -11,8 +11,8 @@ import (
 )
 
 type Config struct {
-	DB       db.DBConfig
-	Server   server.ServerConfig
+	DB db.DBConfig
+	server.ServerConfig
 	Logger   logger.LogConfig
 	Security security.SecurityConfig
 }

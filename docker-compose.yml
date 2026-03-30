@@ -8,30 +8,55 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}" ]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
     ports:
       - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
-  # app:
-  #   build: .
-  #   container_name: user_auth_app
-  #   restart: always
-  #   environment:
-  #     DB_HOST: ${DB_HOST}
-  #     DB_PORT: ${DB_PORT}
-  #     DB_NAME: ${DB_NAME}
-  #     DB_USER: ${DB_USER}
-  #     DB_PASSWORD: ${DB_PASSWORD}
-  #     SERVER_PORT: ${SERVER_PORT}
-  #     SESSION_SECRET: ${SESSION_SECRET}
-  #     SESSION_EXPIRY_HOURS: ${SESSION_EXPIRY_HOURS}
-  #     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
-  #     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
-  #     GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL}
-  #   ports:
-  #     - "8080:8080"
-  #   depends_on:
-  #     - db
+  app:
+    build: .
+    container_name: user_auth_app
+    restart: always
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS}
+      DB_CONN_MAX_LIFETIME: ${DB_CONN_MAX_LIFETIME}
+      DB_DSN: ${JAWSDB_URL}
+
+      PORT: ${PORT}
+      HOST: ${HOST}
+      READ_TIMEOUT: ${READ_TIMEOUT}
+      WRITE_TIMEOUT: ${WRITE_TIMEOUT}
+      VERSION: ${VERSION}
+
+      SECURITY_JWT_SECRET: ${SECURITY_JWT_SECRET}
+      SECURITY_JWT_EXPIRY: ${SECURITY_JWT_EXPIRY}
+      SECURITY_REFRESH_TOKEN_EXPIRY: ${SECURITY_REFRESH_TOKEN_EXPIRY}
+
+      LOGGER_LEVEL: ${LOGGER_LEVEL}
+
+      SESSION_SECRET: ${SESSION_SECRET}
+      SESSION_EXPIRY_HOURS: ${SESSION_EXPIRY_HOURS}
+
+      SECURITY_GOOGLE_CLIENT_ID: ${SECURITY_GOOGLE_CLIENT_ID}
+      SECURITY_GOOGLE_CLIENT_SECRET: ${SECURITY_GOOGLE_CLIENT_SECRET}
+      SECURITY_GOOGLE_REDIRECT_URL: ${SECURITY_GOOGLE_REDIRECT_URL}
+
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   db_data:

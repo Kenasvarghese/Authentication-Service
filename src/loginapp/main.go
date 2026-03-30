@@ -15,9 +15,9 @@ func main() {
 	logger := logger.GetLogger(cfg.Logger)
 	db := db.LoadDB(cfg.DB)
 	securityProvider := security.NewProvider(cfg.Security)
-	server := server.NewServer(cfg.Server, securityProvider, logger, db)
+	server := server.NewServer(cfg.ServerConfig, securityProvider, logger, db)
 
-	logger.Info("Server started on :" + cfg.Server.Port)
+	logger.Info("Server started on :" + cfg.ServerConfig.Port)
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("Server failed to start: " + err.Error())
 		os.Exit(1)
