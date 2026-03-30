@@ -100,8 +100,9 @@
         document.getElementById("logoutForm").addEventListener("submit", async function (e) {
             e.preventDefault();
 
-            await fetch("{{.BasePath}}/logout", {
-                method: "POST"
+            await apiFetch("{{.BasePath}}/logout", {
+                method: "POST",
+                credentials: "include"
             });
 
             window.location.href = "/login";

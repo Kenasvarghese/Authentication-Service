@@ -64,11 +64,11 @@ func (h *handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	token, refreshToken, err := h.authService.Login(ctx, req.Email, req.Password)
 	if err != nil {
-		if err == domain.ErrUserNotFound {
+		if errors.Is(err, domain.ErrUserNotFound) {
 			utils.ApiError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		if err == domain.ErrInvalidCredentials {
+		if errors.Is(err, domain.ErrInvalidCredentials) {
 			utils.ApiError(w, http.StatusUnauthorized, err.Error())
 			return
 		}
@@ -259,9 +259,9 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	token, refreshToken, is_new_user, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
+	token, refreshToken, isNewUser, err := h.authService.LoginWithGoogle(ctx, userInfo.Email, userInfo.ID)
 	if err != nil {
-		if err == domain.ErrUserAlreadyExists {
+		if errors.Is(err, domain.ErrUserAlreadyExists) {
 			http.Redirect(w, r, "/login?error=User already exists", http.StatusTemporaryRedirect)
 			return
 		}
@@ -284,7 +284,7 @@ func (h *handler) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		Secure:   false,
 		SameSite: http.SameSiteStrictMode,
 	})
-	if is_new_user {
+	if isNewUser {
 		http.Redirect(w, r, "/profile/edit", http.StatusTemporaryRedirect)
 	} else {
 		http.Redirect(w, r, "/profile", http.StatusTemporaryRedirect)

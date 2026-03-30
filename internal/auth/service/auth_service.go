@@ -76,7 +76,7 @@ func (s *service) Login(ctx context.Context, email, password string) (string, []
 
 func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (string, []byte, bool, error) {
 	logger := utils.GetLogger(ctx)
-	is_new_user := false
+	isNewUser := false
 	if email == "" || googleID == "" {
 		logger.Error("auth_service:LoginWithGoogle:Email or googleID is empty", "error", "Email or googleID is empty")
 		return "", nil, false, domain.ErrInvalidCredentials
@@ -97,7 +97,7 @@ func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (
 			logger.Error("auth_service:LoginWithGoogle:Failed to create user", "error", err)
 			return "", nil, false, fmt.Errorf("failed to create user: %w", err)
 		}
-		is_new_user = true
+		isNewUser = true
 		user = &domain.User{
 			ID:       userID,
 			Email:    email,
@@ -120,7 +120,7 @@ func (s *service) LoginWithGoogle(ctx context.Context, email, googleID string) (
 		logger.Error("auth_service:LoginWithGoogle:Failed to create session", "error", err)
 		return "", nil, false, fmt.Errorf("failed to create session: %w", err)
 	}
-	return token, refreshToken, is_new_user, nil
+	return token, refreshToken, isNewUser, nil
 }
 
 func (s *service) generateTokens(ctx context.Context, user *domain.User) (string, []byte, []byte, []byte, *time.Time, error) {

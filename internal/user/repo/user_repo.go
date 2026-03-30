@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -132,7 +133,7 @@ func (r *repo) CreateUserWithGoogle(ctx context.Context, email, googleID string)
 func (r *repo) UpdateProfile(ctx context.Context, userID uint64, req domain.UpdateProfileRequest) error {
 	var query string
 	var updateFields = make([]string, 0, 3)
-	var args []interface{}
+	var args []any
 	query = queryUpdateProfile
 	if req.FullName != "" {
 		updateFields = append(updateFields, "full_name = ?")
@@ -145,6 +146,9 @@ func (r *repo) UpdateProfile(ctx context.Context, userID uint64, req domain.Upda
 	if req.Email != "" {
 		updateFields = append(updateFields, "email = ?")
 		args = append(args, req.Email)
+	}
+	if len(updateFields) == 0 {
+		return errors.New("no fields to update")
 	}
 	query = fmt.Sprintf(queryUpdateProfile, strings.Join(updateFields, ","))
 	args = append(args, userID)
